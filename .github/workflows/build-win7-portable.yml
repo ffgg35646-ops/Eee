@@ -9,6 +9,7 @@ on:
       - "package.json"
       - ".github/workflows/build-win7-portable.yml"
       - "README-WINDOWS7.txt"
+      - "scripts/check-frontend.cjs"
   workflow_dispatch:
 
 permissions:
@@ -30,6 +31,12 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "18"
+
+      - name: Check Electron main process syntax
+        run: node --check main.cjs
+
+      - name: Check offline application modules
+        run: node scripts/check-frontend.cjs
 
       - name: Install dependencies
         run: npm install --no-audit --no-fund
