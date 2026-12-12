@@ -45,7 +45,7 @@ var db=loadDB(),page="dashboard",cart=[],editingProduct=null,editingOffer=null,p
 var main=document.getElementById("main");
 function clone(x){return JSON.parse(JSON.stringify(x));}
 function loadDB(){
- try{var x=JSON.parse(localStorage.getItem(KEY)||"null");if(x){Object.keys(defaults).forEach(function(k){if(x[k]===undefined)x[k]=clone(defaults[k]);});return x;}}
+ try{var x=JSON.parse(localStorage.getItem(KEY)||"null");if(x){var legacyCash=!Array.isArray(x.cashMovements);Object.keys(defaults).forEach(function(k){if(x[k]===undefined)x[k]=clone(defaults[k]);});if(legacyCash){x.cashMovements=[];(x.sales||[]).forEach(function(s){var collected=Math.max(0,num(s.paid)-num(s.refunded));if(collected)x.cashMovements.push({id:id(),date:s.date||dateNow(),direction:"in",title:"ترحيل تحصيل فاتورة "+(s.invoice||""),amount:collected,method:"cash",sourceId:s.id||""});});(x.purchases||[]).forEach(function(p){if(num(p.paid))x.cashMovements.push({id:id(),date:p.date||dateNow(),direction:"out",title:"ترحيل مدفوع مشتريات",amount:num(p.paid),method:"cash",sourceId:p.id||""});});(x.supplierPayments||[]).forEach(function(p){if(num(p.amount))x.cashMovements.push({id:id(),date:p.date||dateNow(),direction:"out",title:"ترحيل سداد مورد",amount:num(p.amount),method:"cash",sourceId:p.id||""});});(x.expenses||[]).forEach(function(e){if(num(e.amount))x.cashMovements.push({id:id(),date:e.date||dateNow(),direction:"out",title:"ترحيل مصروف: "+(e.title||""),amount:num(e.amount),method:"cash",sourceId:e.id||""});});}return x;}}
  catch(e){}
  var x=clone(defaults);
  x.products=[
