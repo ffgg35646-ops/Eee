@@ -1,0 +1,47 @@
+name: Build Windows 7 Portable
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "index.html"
+      - "main.cjs"
+      - "package.json"
+      - ".github/workflows/build-win7-portable.yml"
+      - "README-WINDOWS7.txt"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Windows 7 Portable (\${{ matrix.arch }})
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, ia32]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "18"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Build portable executable
+        run: npx electron-builder --win portable --\${{ matrix.arch }} --publish never
+
+      - name: Upload portable package
+        uses: actions/upload-artifact@v4
+        with:
+          name: EEE-Windows7-Portable-\${{ matrix.arch }}
+          path: dist/EEE-Clothing-Portable-1.0.0-\${{ matrix.arch }}.exe
+          if-no-files-found: error
+          retention-days: 30
