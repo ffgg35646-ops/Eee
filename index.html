@@ -398,7 +398,7 @@ document.addEventListener("click",function(e){
  if(a==="edit-product"){editingProduct=clone(product(pid));render();}
  if(a==="cancel-edit"){editingProduct=null;render();}
  if(a==="delete-product"){var p=product(pid);if(p&&confirm("حذف الصنف "+p.name+"؟ سيبقى محفوظًا داخل الفواتير القديمة.")){p.active=false;db.products=db.products.filter(function(x){return x.id!==pid;});save();render();}}
- if(a==="adjust-stock"){var p=product(pid);if(p){var n=prompt("الرصيد الحالي "+p.stock+". أدخل الرصيد الجديد:",String(p.stock));if(n!==null&&num(n)>=0&&String(n).trim()!==""){p.stock=num(n);save();render();}}}
+ if(a==="adjust-stock"){var p=product(pid);if(p){var n=prompt("الرصيد الحالي "+p.stock+". أدخل الرصيد الجديد:",String(p.stock));if(n!==null&&num(n)>=0&&String(n).trim()!==""){var before=num(p.stock),after=num(n),delta=after-before;p.stock=after;if(delta!==0)inventoryMove(p.id,delta>0?"in":"out",Math.abs(delta),"تسوية رصيد","يدوي");audit("تسوية مخزون",p.name+" — "+before+" إلى "+after);save();render();}}}
  if(a==="toggle-offer"){var o=db.offers.find(function(x){return x.id===pid;});if(o){o.active=o.active===false;save();render();}}
  if(a==="delete-offer"){if(confirm("حذف العرض؟")){db.offers=db.offers.filter(function(x){return x.id!==pid;});save();render();}}
  if(a==="return-sale"){var s=db.sales.find(function(x){return x.id===pid;});if(s){var choices=s.items.map(function(i,iidx){return (iidx+1)+") "+i.name+" / "+i.size+" / "+i.color+" — المتبقي "+(i.qty-i.returnedQty);}).join("\n");var choice=num(prompt("اختر رقم الصنف المراد إرجاعه:\n"+choices));if(choice>=1&&choice<=s.items.length)returnItem(pid,choice-1);}}
@@ -406,9 +406,14 @@ document.addEventListener("click",function(e){
  if(a==="collect-sale")collectSale(pid);
  if(a==="collect-customer")collectCustomer(pid);
  if(a==="pay-supplier")paySupplier(pid);
+ if(a==="open-shift"){if(currentShift())return alert("هناك وردية مفتوحة بالفعل.");var opening=num(prompt("رصيد بداية درج الكاشير:", "0"));if(opening<0)return alert("رصيد غير صحيح.");db.shifts.push({id:id(),openedAt:dateNow(),openFloat:opening});audit("فتح وردية","رصيد البداية "+money(opening));save();render();}
+ if(a==="close-shift"){var sh=currentShift();if(!sh)return alert("لا توجد وردية مفتوحة.");var expected=shiftExpected(sh);var actualText=prompt("النقدية المتوقعة "+money(expected)+" — أدخل النقدية الفعلية بعد العد:",String(expected));if(actualText===null)return;var actual=num(actualText);if(actual<0)return alert("قيمة غير صحيحة.");sh.closedAt=dateNow();sh.expected=expected;sh.actual=actual;sh.difference=actual-expected;audit("إغلاق وردية","المتوقع "+money(expected)+" / الفعلي "+money(actual)+" / الفرق "+money(sh.difference));save();render();}
+ if(a==="delete-warehouse"){var used=db.products.some(function(p){return (p.warehouseId||"main")===pid;});if(used)return alert("لا يمكن حذف مخزن مرتبط بأصناف. انقل الأصناف أولًا.");if(confirm("حذف المخزن؟")){db.warehouses=db.warehouses.filter(function(w){return w.id!==pid;});save();render();}}
+ if(a==="delete-category"){var cat=db.categories[idx];if(cat&&confirm("حذف القسم "+cat+"؟ لن يتم حذف الأصناف الموجودة به.")){db.categories.splice(idx,1);audit("حذف قسم",cat);save();render();}}
+ if(a==="toggle-staff"){var staff=db.staff.find(function(s){return s.id===pid;});if(staff){staff.active=staff.active===false;save();render();}}
  if(a==="backup")backup();
  if(a==="export-csv")exportCSV(b.dataset.type);
- if(a==="reset-demo"){if(confirm("سيتم مسح جميع الفواتير والأصناف والعملاء والموردين من هذا الجهاز وإعادة بيانات التجربة. هل أنت متأكد؟")){localStorage.removeItem(KEY);db=loadDB();cart=[];setPage("pos");}}
+ if(a==="reset-demo"){if(confirm("سيتم مسح جميع الفواتير والأصناف والعملاء والموردين من هذا الجهاز وإعادة بيانات التجربة. هل أنت متأكد؟")){localStorage.removeItem(KEY);db=loadDB();cart=[];setPage("dashboard");}}
 });
 document.addEventListener("submit",function(e){
  var f=e.target;if(!f.id)return;e.preventDefault();var d=new FormData(f);
@@ -417,7 +422,7 @@ document.addEventListener("submit",function(e){
  if(f.id==="product-form"){
   var pid=String(d.get("id")||""),obj={id:pid||id(),sku:String(d.get("sku")).trim(),name:String(d.get("name")).trim(),category:String(d.get("category")).trim(),size:String(d.get("size")).trim(),color:String(d.get("color")).trim(),cost:num(d.get("cost")),price:num(d.get("price")),stock:num(d.get("stock")),min:num(d.get("min")),warehouseId:String(d.get("warehouseId")||"main")};
   if(db.products.some(function(p){return p.sku===obj.sku&&p.id!==pid;}))return alert("كود الصنف مستخدم بالفعل.");
-  if(pid){var i=db.products.findIndex(function(p){return p.id===pid;});db.products[i]=obj;}else db.products.push(obj);
+  if(pid){var i=db.products.findIndex(function(p){return p.id===pid;});var oldStock=db.products[i].stock;db.products[i]=obj;if(oldStock!==obj.stock)inventoryMove(obj.id,obj.stock>oldStock?"in":"out",Math.abs(obj.stock-oldStock),"تعديل بيانات الصنف","يدوي");audit("تعديل صنف",obj.name);}else{db.products.push(obj);if(obj.stock)inventoryMove(obj.id,"in",obj.stock,"رصيد افتتاحي","إضافة صنف");audit("إضافة صنف",obj.name);}
   editingProduct=null;save();alert("تم حفظ الصنف.");render();return;
  }
  if(f.id==="offer-form"){
@@ -431,6 +436,12 @@ document.addEventListener("submit",function(e){
   if(!supplier||!p||qty<=0||paid>qty*cost)return alert("راجع المورد والصنف والكمية والمبلغ المدفوع.");
   var total=qty*cost;p.stock+=qty;p.cost=cost;supplier.balance+=(total-paid);db.purchases.push({id:id(),date:dateNow(),supplierId:supplier.id,productId:p.id,qty:qty,cost:cost,total:total,paid:paid});inventoryMove(p.id,"in",qty,"توريد مشتريات",supplier.name);if(paid)cashMove("out","مدفوع مشتريات إلى "+supplier.name,paid,"cash",p.id);audit("توريد مخزون",p.name+" × "+qty+" من "+supplier.name);save();alert("تم تسجيل التوريد وزيادة المخزون.");render();return;
  }
+ if(f.id==="warehouse-form"){var wn=String(d.get("name")||"").trim();if(db.warehouses.some(function(w){return w.name.toLowerCase()===wn.toLowerCase();}))return alert("اسم المخزن موجود بالفعل.");db.warehouses.push({id:id(),name:wn});audit("إضافة مخزن",wn);save();render();return;}
+ if(f.id==="category-form"){var cn=String(d.get("name")||"").trim();if(db.categories.some(function(x){return x.toLowerCase()===cn.toLowerCase();}))return alert("القسم موجود بالفعل.");db.categories.push(cn);audit("إضافة قسم",cn);save();render();return;}
+ if(f.id==="staff-form"){db.staff.push({id:id(),name:String(d.get("name")).trim(),role:String(d.get("role")),phone:String(d.get("phone")||""),active:true});audit("إضافة موظف",String(d.get("name")).trim());save();render();return;}
+ if(f.id==="purchase-return-form"){var sup=db.suppliers.find(function(s){return s.id===d.get("supplierId");}),pr=product(d.get("productId")),rq=num(d.get("qty")),uv=num(d.get("unitValue")),mode=String(d.get("mode"));if(!sup||!pr||rq<1||rq>pr.stock)return alert("تأكد من المورد والصنف والكمية المتاحة.");var rtotal=rq*uv;pr.stock-=rq;if(mode==="credit"){sup.balance-=rtotal;}else{cashMove("in","استرداد نقدي من المورد "+sup.name,rtotal,"cash",sup.id);}db.purchaseReturns.push({id:id(),date:dateNow(),supplierId:sup.id,productId:pr.id,productName:pr.name,qty:rq,unitValue:uv,amount:rtotal,mode:mode,reason:String(d.get("reason")||"")});inventoryMove(pr.id,"out",rq,"مرتجع مشتريات",sup.name);audit("مرتجع مشتريات",pr.name+" × "+rq+" إلى "+sup.name);save();alert("تم تسجيل مرتجع المشتريات.");render();return;}
+ if(f.id==="cash-in-form"){var incoming=num(d.get("amount"));if(incoming<=0)return alert("أدخل مبلغًا صحيحًا.");cashMove("in",String(d.get("title")).trim(),incoming,String(d.get("method")));audit("إيداع خزينة",String(d.get("title"))+" — "+money(incoming));save();render();return;}
+ if(f.id==="cash-out-form"){var outgoing=num(d.get("amount"));if(outgoing<=0)return alert("أدخل مبلغًا صحيحًا.");if(String(d.get("title")||"").trim()==="")return alert("اكتب بيان الحركة.");cashMove("out",String(d.get("title")).trim(),outgoing,"cash");audit("سحب خزينة",String(d.get("title"))+" — "+money(outgoing));save();render();return;}
  if(f.id==="expense-form"){db.expenses.push({id:id(),date:dateNow(),title:String(d.get("title")).trim(),category:String(d.get("category")),amount:num(d.get("amount"))});cashMove("out","مصروف: "+String(d.get("title")).trim(),num(d.get("amount")),"cash");audit("مصروف",String(d.get("title"))+" — "+money(num(d.get("amount"))));save();render();return;}
  if(f.id==="capital-form"){db.settings.openingCapital=num(d.get("capital"));save();alert("تم حفظ رأس المال.");render();return;}
  if(f.id==="settings-form"){db.settings.storeName=String(d.get("storeName")).trim();db.settings.currency=String(d.get("currency")).trim();db.settings.maxDiscount=Math.max(0,Math.min(100,num(d.get("maxDiscount"))));save();alert("تم حفظ الإعدادات.");render();return;}
@@ -442,7 +453,7 @@ document.addEventListener("change",function(e){
  if(e.target.matches("[data-shipment-status]")){var s=db.sales.find(function(x){return x.id===e.target.dataset.shipmentStatus;});if(s){s.shipStatus=e.target.value;save();}}
  if(e.target.id==="saleType"){var paid=document.getElementById("paidAmount");if(paid&&e.target.value==="credit")paid.value="0";else if(paid)calcPos();}
  if(e.target.id==="restoreFile"&&e.target.files&&e.target.files[0]){
-  var file=e.target.files[0],reader=new FileReader();reader.onload=function(){try{var parsed=JSON.parse(reader.result);["settings","products","customers","suppliers","sales","returns","purchases","expenses","collections","offers"].forEach(function(k){if(parsed[k]===undefined)throw new Error("النسخة غير مكتملة");});if(!confirm("استبدال كل البيانات الحالية بالنسخة المختارة؟"))return;if(!Array.isArray(parsed.supplierPayments))parsed.supplierPayments=[];db=parsed;save();alert("تمت الاستعادة بنجاح.");setPage("pos");}catch(err){alert("ملف النسخة الاحتياطية غير صالح.");}};reader.readAsText(file);
+  var file=e.target.files[0],reader=new FileReader();reader.onload=function(){try{var parsed=JSON.parse(reader.result);["settings","products","customers","suppliers","sales","returns","purchases","expenses","collections","offers"].forEach(function(k){if(parsed[k]===undefined)throw new Error("النسخة غير مكتملة");});if(!confirm("استبدال كل البيانات الحالية بالنسخة المختارة؟"))return;if(!Array.isArray(parsed.supplierPayments))parsed.supplierPayments=[];["purchaseReturns","warehouses","cashMovements","shifts","inventoryMovements","audit","staff","categories"].forEach(function(k){if(!Array.isArray(parsed[k]))parsed[k]=clone(defaults[k]);});db=parsed;save();alert("تمت الاستعادة بنجاح.");setPage("dashboard");}catch(err){alert("ملف النسخة الاحتياطية غير صالح.");}};reader.readAsText(file);
  }
 });
 render();
