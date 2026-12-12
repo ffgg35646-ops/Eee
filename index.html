@@ -40,7 +40,7 @@
 (function(){
 "use strict";
 var KEY="eee_clothing_pos_v1";
-var defaults={settings:{storeName:"إدارة محل الملابس",currency:"ج.م",maxDiscount:20,openingCapital:0},products:[],customers:[],suppliers:[],sales:[],returns:[],purchases:[],expenses:[],collections:[],offers:[]};
+var defaults={settings:{storeName:"إدارة محل الملابس",currency:"ج.م",maxDiscount:20,openingCapital:0},products:[],customers:[],suppliers:[],sales:[],returns:[],purchases:[],expenses:[],collections:[],supplierPayments:[],offers:[]};
 var db=loadDB(),page="pos",cart=[],editingProduct=null,editingOffer=null,productFilter="",saleFilter="";
 var main=document.getElementById("main");
 function clone(x){return JSON.parse(JSON.stringify(x));}
@@ -181,7 +181,7 @@ function renderFinance(){
  var cogs=db.sales.reduce(function(a,s){return a+s.items.reduce(function(x,it){return x+Math.max(0,it.qty-it.returnedQty)*it.costAtSale;},0);},0);
  var exp=db.expenses.reduce(function(a,e){return a+e.amount;},0);
  var profit=rev-cogs-exp;
- var cash=db.settings.openingCapital+db.sales.reduce(function(a,s){return a+s.paid-(s.refunded||0);},0)-db.purchases.reduce(function(a,p){return a+p.paid;},0)-exp;
+ var cash=db.settings.openingCapital+db.sales.reduce(function(a,s){return a+s.paid-(s.refunded||0);},0)-db.purchases.reduce(function(a,p){return a+p.paid;},0)-db.supplierPayments.reduce(function(a,p){return a+p.amount;},0)-exp;
  var rows=db.expenses.slice().reverse().map(function(e){return '<tr><td>'+dateText(e.date)+'</td><td>'+esc(e.title)+'</td><td>'+esc(e.category)+'</td><td>'+money(e.amount)+'</td></tr>';}).join("");
  return pageHead("رأس المال والأرباح","متابعة رأس المال الافتتاحي والسيولة وصافي الربح والمصروفات")+
  '<div class="grid stats">'+stat("رأس المال الافتتاحي",money(db.settings.openingCapital),"قيمة البداية") +stat("صافي المبيعات",money(rev),"بعد المرتجعات") +stat("تكلفة البضاعة المباعة",money(cogs),"حسب تكلفة كل صنف وقت البيع") +stat("صافي الربح التقديري",'<span class="'+(profit>=0?"positive":"negative")+'">'+money(profit)+'</span>',"بعد تكلفة البضاعة والمصروفات")+'</div>'+
@@ -274,7 +274,7 @@ function collectCustomer(customerId){
 function paySupplier(supplierId){
  var s=db.suppliers.find(function(x){return x.id===supplierId;});if(!s||s.balance<=0)return alert("لا يوجد رصيد مستحق للمورد.");
  var a=num(prompt("رصيد المورد "+money(s.balance)+" — مبلغ السداد",String(s.balance)));if(a<=0||a>s.balance)return alert("مبلغ غير صحيح.");
- s.balance-=a;db.expenses.push({id:id(),date:dateNow(),title:"سداد مورد: "+s.name,category:"سداد مشتريات",amount:a});save();render();
+ s.balance-=a;db.supplierPayments.push({id:id(),supplierId:s.id,date:dateNow(),amount:a});save();render();
 }
 function backup(){
  var blob=new Blob([JSON.stringify(db,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="eee-clothing-backup-"+new Date().toISOString().slice(0,10)+".json";a.click();URL.revokeObjectURL(url);
