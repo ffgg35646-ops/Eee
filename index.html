@@ -341,7 +341,7 @@ function checkout(form){
  var type=data.get("saleType"),fee=type==="ship"?num(data.get("shippingFee")):0,total=Math.max(0,subtotal-discount)+fee,paid=num(data.get("paid"));
  if(paid>total){alert("المبلغ المدفوع لا يمكن أن يتجاوز المطلوب.");return;}
  var cname=String(data.get("customerName")||"").trim(),phone=String(data.get("customerPhone")||"").trim();
- if((type==="credit"||type==="ship")&&!cname)return alert("أدخل اسم العميل للبيع الآجل أو أوردر الشحن.");
+ if((type==="credit"||type==="ship"||paid<total)&&!cname)return alert("أدخل اسم العميل عند البيع الآجل أو الشحن أو عند وجود مبلغ متبقٍ.");
  for(var i=0;i<cart.length;i++){var pp=product(cart[i].productId);if(!pp||pp.stock<cart[i].qty)return alert("الرصيد تغير للصنف "+cart[i].name+". راجع الكمية.");}
  var customer=null;if(cname){customer=db.customers.find(function(c){return c.phone&&phone&&c.phone===phone;})||db.customers.find(function(c){return c.name===cname;});if(!customer){customer={id:id(),name:cname,phone:phone,balance:0};db.customers.push(customer);}else{customer.name=cname;if(phone)customer.phone=phone;}}
  cart.forEach(function(c){product(c.productId).stock-=c.qty;});
@@ -357,7 +357,7 @@ function returnItem(saleId,index){
  var p=product(it.productId);if(p)p.stock+=q;
  var newNet=s.total-s.returnTotal;var newDue=Math.max(0,newNet-s.paid);var refund=Math.max(0,s.paid-newNet);var oldRefund=s.refunded||0;var refundNow=Math.max(0,refund-oldRefund);s.refunded=refund;
  s.due=newDue;
- db.returns.push({id:id(),saleId:s.id,invoice:s.invoice,date:dateNow(),item:it.name,size:it.size,color:it.color,qty:q,amount:amount,refund:refundNow});if(refundNow)cashMove("out","رد مبلغ من فاتورة "+s.invoice,refundNow,"cash",s.id);inventoryMove(it.productId,"in",q,"مرتجع بيع",s.invoice);audit("مرتجع بيع",s.invoice+" — "+it.name+" × "+q);
+ db.returns.push({id:id(),saleId:s.id,invoice:s.invoice,date:dateNow(),item:it.name,size:it.size,color:it.color,qty:q,amount:amount,refund:refundNow});if(refundNow)cashMove("out","رد مبلغ من فاتورة "+s.invoice,refundNow,s.paymentMethod||"cash",s.id);inventoryMove(it.productId,"in",q,"مرتجع بيع",s.invoice);audit("مرتجع بيع",s.invoice+" — "+it.name+" × "+q);
  save();alert("تم تسجيل المرتجع وإعادة الكمية للمخزون. قيمة المرتجع "+money(amount)+(refundNow?" — المبلغ المسترد "+money(refundNow):""));render();
 }
 function printReceipt(saleId){
